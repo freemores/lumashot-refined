@@ -1,4 +1,4 @@
-﻿#include "app/hotkeys.h"
+#include "app/hotkeys.h"
 #include "app/settings_dialog.h"
 #include "app/translation_settings.h"
 #include "ui/acrylic.h"
@@ -40,8 +40,12 @@ constexpr float PanelWidth=780,PanelHeight=560,SideWidth=196,ContentLeft=220,Con
 constexpr float ShortcutRowHeight=46;
 constexpr int ShortcutControls[]={103,119,120,128,133,148,142,143};
 constexpr bool IsShortcutControl(int id){for(int candidate:ShortcutControls)if(id==candidate)return true;return false;}
-// Sidebar buttons in page order. 141/142 were taken, so the last two pages use 149/150.
-constexpr int NavIds[]={135,136,137,138,139,140,149,150};
+// Keycap chips sit inside the 36 DIP shortcut field. Keep them 24 DIP tall so 14 DIP CJK glyphs
+// ("未设置") are not clipped by the text layout box; Latin key names keep their existing width.
+constexpr float ShortcutChipInset=6,ShortcutChipFont=14;
+float ShortcutChipWidth(const std::wstring& part){float advance=0;for(const wchar_t ch:part)advance+=ch>=0x2E80?14.f:9.f;return std::min(105.f,std::max(34.f,18.f+advance));}
+// Sidebar buttons in page order. 141/142 were taken, so the later pages use 149/150/190.
+constexpr int NavIds[]={135,136,137,138,139,140,149,190,150};
 constexpr int PageCount=static_cast<int>(std::size(NavIds));
 constexpr int NavIndex(int id){for(int i=0;i<PageCount;++i)if(NavIds[i]==id)return i;return -1;}
 // 工具面板 page: one chip per customizable toolbar entry (CustomizableToolbarIds order),
@@ -53,6 +57,8 @@ constexpr int LabelSegFirst=162,AutoPropertiesToggle=165,PropertyStyleSegFirst=1
 // 剪贴板 page: 最多保留 segment (ClipboardLimitChoices), 样式 segment (卡片堆叠 / 经典细条) and the
 // 卡片显示内容预览 switch. 关于 page: 项目主页 and 第三方许可 buttons.
 constexpr int LimitSegFirst=166,StyleSegFirst=170,CardPreviewToggle=172,HomepageButton=173,NoticesButton=174;
+// 录屏 page: default encoder (2 segments), default quality (3) and default frame rate (7 choices).
+constexpr int RecordingEncoderSegFirst=178,RecordingQualitySegFirst=180,RecordingFpsSegFirst=183;
 constexpr float ClipboardCards[]={102,272};
 constexpr const wchar_t* ProjectUrl=L"https://github.com/jimmgreen/LumaShot";
 constexpr const wchar_t* NoticesUrl=L"https://github.com/jimmgreen/LumaShot/blob/main/THIRD-PARTY-NOTICES.md";
@@ -67,9 +73,10 @@ constexpr const wchar_t* ChipLabel(int entry){
     case 14:return L"序号";case 13:return L"贴图";case 15:return L"识别文字";case 18:return L"截图翻译";case 17:return L"长截图";case 16:return L"录制";default:return L"";}
 }
 constexpr float ChipWidth(int entry){return 44+13.f*static_cast<float>(std::char_traits<wchar_t>::length(ChipLabel(entry)));}
-constexpr int Controls[]={142,143,148,144,145,146,135,136,137,138,139,140,149,150,151,152,153,154,155,156,157,175,158,159,160,161,162,163,164,165,176,177,166,167,168,169,170,171,172,173,174,103,119,120,128,133,134,141,101,115,126,132,129,127,131,130,116,117,118,121,122,123,124,125,110,111,112,147,113,IDOK,IDCANCEL,114};
+constexpr int Controls[]={142,143,148,144,145,146,135,136,137,138,139,140,149,190,150,151,152,153,154,155,156,157,175,158,159,160,161,162,163,164,165,176,177,166,167,168,169,170,171,172,173,174,103,119,120,128,133,134,141,101,115,126,132,129,127,131,130,116,117,118,121,122,123,124,125,110,111,112,147,113,178,179,180,181,182,183,184,185,186,187,188,189,IDOK,IDCANCEL,114};
 // Page that owns a control; -1 for the always-visible sidebar and footer.
 constexpr int PageOf(int id){
+    if(id>=RecordingEncoderSegFirst&&id<=RecordingFpsSegFirst+6)return 7;
     switch(id){
     case 127:case 130:return 0;
     case 103:case 119:case 120:case 128:case 133:case 142:case 143:case 148:return 1;
@@ -77,7 +84,7 @@ constexpr int PageOf(int id){
     case 126:case 132:case 129:case 166:case 167:case 168:case 169:case 170:case 171:case 172:return 4;
     case 121:case 122:case 123:case 124:case 125:case 147:return 5;
     case 110:case 111:case 112:return 6;
-    case 131:case 173:case 174:return 7;
+    case 131:case 173:case 174:return 8;
     case PropertyStyleSegFirst:case PropertyStyleSegFirst+1:return 3;
     default:return (id>=ChipFirst&&id<=AutoPropertiesToggle)||IsChip(id)?3:-1;
     }
@@ -336,6 +343,12 @@ struct Settings {
         place(147,ContentRight-68,PinLineTop+14,52,30);
         // 外观
         for(int i=0;i<3;++i)place(110+i,236+i*140.f,130,128,96);
+        // 录屏: every segment group shares the same 228 DIP box (left 520, right 748) with a 4 DIP inset.
+        {constexpr float encoder_widths[]{86,132};float x=ContentRight-12-220;
+         for(int i=0;i<2;++i){place(RecordingEncoderSegFirst+i,x,CardTop+14,encoder_widths[i],30);x+=encoder_widths[i]+2;}
+         for(int i=0;i<3;++i)place(RecordingQualitySegFirst+i,ContentRight-12-220+float(i)*74,CardTop+RowHeight+14,72,30);
+         constexpr float fps_widths[]{34,29,29,29,29,29,29};x=ContentRight-12-220;
+         for(int i=0;i<7;++i){place(RecordingFpsSegFirst+i,x,CardTop+2*RowHeight+14,fps_widths[i],30);x+=fps_widths[i]+2;}}
         // 关于
         place(131,ContentRight-126,AboutUpdateTop+11,110,36);place(HomepageButton,ContentRight-126,AboutUpdateTop+RowHeight+11,110,36);place(NoticesButton,ContentRight-126,AboutUpdateTop+2*RowHeight+11,110,36);
         place(113,SideWidth+14,FooterTop+12,116,36);place(IDCANCEL,ContentRight-176,FooterTop+12,84,36);place(IDOK,ContentRight-84,FooterTop+12,84,36);
@@ -415,7 +428,7 @@ struct Settings {
         auto nav_icon=[&](int index,float x,float y,UINT32 c){
             color(c);ID2D1Brush* b=brush.Get();constexpr float s=1.5f;
             // Page order: 常规 keys capture toolbar clipboard pin look about.
-            static constexpr int kinds[]{5,0,1,6,2,7,4,8};
+            static constexpr int kinds[]{5,0,1,6,2,7,4,9,8};
             switch(kinds[std::clamp(index,0,PageCount-1)]){
             case 6:target->DrawRoundedRectangle(D2D1::RoundedRect({x+.5f,y+4,x+15.5f,y+12},3,3),b,s);for(float k:{4.5f,8.f,11.5f})target->FillEllipse(D2D1::Ellipse({x+k,y+8},1.1f,1.1f),b);break;
             case 7:target->DrawLine({x+8,y+11},{x+8,y+15.5f},b,s);target->DrawLine({x+5,y+1},{x+11,y+1},b,s);target->DrawLine({x+6,y+1},{x+5.2f,y+6},b,s);target->DrawLine({x+10,y+1},{x+10.8f,y+6},b,s);target->DrawLine({x+5.2f,y+6},{x+2.5f,y+9},b,s);target->DrawLine({x+10.8f,y+6},{x+13.5f,y+9},b,s);target->DrawLine({x+2.5f,y+9},{x+2.5f,y+11},b,s);target->DrawLine({x+13.5f,y+9},{x+13.5f,y+11},b,s);target->DrawLine({x+2.5f,y+11},{x+13.5f,y+11},b,s);break;
@@ -428,6 +441,7 @@ struct Settings {
                 target->DrawLine({x+5,y+8.5f},{x+11,y+8.5f},b,s);target->DrawLine({x+5,y+11.8f},{x+9.5f,y+11.8f},b,s);break;
             case 3:text(L"文",{x-2,y-3,x+11,y+10},10.5f,c,true);text(L"A",{x+6,y+4,x+17,y+17},10.5f,c,true);break;
             case 4:target->DrawEllipse(D2D1::Ellipse({x+8,y+8},7,7),b,s);target->PushAxisAlignedClip({x+8,y,x+16,y+16},D2D1_ANTIALIAS_MODE_ALIASED);target->FillEllipse(D2D1::Ellipse({x+8,y+8},7,7),b);target->PopAxisAlignedClip();break;
+            case 9:target->DrawEllipse(D2D1::Ellipse({x+8,y+8},6.5f,6.5f),b,s);target->FillEllipse(D2D1::Ellipse({x+8,y+8},3,3),b);break;
             default:target->DrawEllipse(D2D1::Ellipse({x+8,y+8},5.2f,5.2f),b,s);target->DrawEllipse(D2D1::Ellipse({x+8,y+8},1.9f,1.9f),b,s);
                 for(int k=0;k<8;++k){const float angle=k*3.14159265f/4,cs=std::cos(angle),sn=std::sin(angle);target->DrawLine({x+8+cs*5.4f,y+8+sn*5.4f},{x+8+cs*7.6f,y+8+sn*7.6f},b,2.f);}break;
             }
@@ -443,8 +457,8 @@ struct Settings {
             app_icon.Draw(target.Get(),{20,20,48,48},true);
             text(L"LumaShot 设置",{58,17,SideWidth-6,37},15,ink,false,true);text(L"截图 · 贴图 · 录屏",{58,37,SideWidth-6,53},11,muted);
             text(L"版本 "+update::VersionText(update::CurrentVersion()),{20,522,SideWidth-10,542},11,faint);
-            static constexpr const wchar_t* titles[]{L"常规",L"快捷键",L"截图",L"工具面板",L"剪贴板",L"贴图",L"外观",L"关于"};
-            static constexpr const wchar_t* subtitles[]{L"启动方式和后台行为",L"全局生效；点击后按下新组合，Esc 取消，退格清除",L"截图内容、复制格式、文字识别和翻译",L"点击工具在“面板上”和“更多”菜单之间移动，拖动调整顺序",L"开启后记录复制过的文字和图片，仅保存在本机",L"钉在桌面上的截图外观，保存后立即生效",L"界面主题；工具面板、剪贴板和贴图菜单统一跟随",L"版本、更新与开源许可"};
+            static constexpr const wchar_t* titles[]{L"常规",L"快捷键",L"截图",L"工具面板",L"剪贴板",L"贴图",L"外观",L"录屏",L"关于"};
+            static constexpr const wchar_t* subtitles[]{L"启动方式和后台行为",L"全局生效；点击后按下新组合，Esc 取消，退格清除",L"截图内容、复制格式、文字识别和翻译",L"点击工具在“面板上”和“更多”菜单之间移动，拖动调整顺序",L"开启后记录复制过的文字和图片，仅保存在本机",L"钉在桌面上的截图外观，保存后立即生效",L"界面主题；工具面板、剪贴板和贴图菜单统一跟随",L"新录屏的默认编码、画质和帧率；录制面板里仍可临时切换",L"版本、更新与开源许可"};
             text(titles[page],{ContentLeft,18,ContentRight-48,48},20,ink,false,true);text(subtitles[page],{ContentLeft,50,ContentRight,70},12,muted);
             const auto group=[&](const std::wstring& label,float top){text(label,{ContentLeft+2,top,ContentRight,top+20},12.5f,muted,false,true);};
             if(reset_armed)text(L"再点一次，恢复“"+std::wstring(titles[page])+L"”页的默认值",{SideWidth+138,FooterTop+12,ContentRight-184,FooterTop+48},12,warn_ink);
@@ -521,6 +535,15 @@ struct Settings {
             case 6:{
                 card(CardTop,236);text(L"界面主题",{ContentLeft+16,CardTop+10,ContentRight,CardTop+34},14,ink);
                 break;}
+            case 7:{
+                // The box is centered on the 58 DIP row and keeps a 3 DIP inset around the 30 DIP buttons.
+                const auto segment_box=[&](float top){const auto segment=D2D1::RoundedRect({ContentRight-16-220,top+11,ContentRight-8,top+47},8,8);
+                    color(dark?0x000000:0xffffff,dark?.22f:.9f);target->FillRoundedRectangle(segment,brush.Get());color(border);target->DrawRoundedRectangle(segment,brush.Get());};
+                card(CardTop,CardTop+3*RowHeight);
+                row(CardTop,0,L"默认编码",L"硬件编码失败或花屏时，改用 CPU 软件编码",false,false,true,true);segment_box(CardTop);
+                row(CardTop,1,L"默认画质",L"高画质保留原始 H.264；其余档位保存时转 AV1",false,false,true,true);segment_box(CardTop+RowHeight);
+                row(CardTop,2,L"默认帧率",L"自动跟随显示器刷新率；录制时仍可临时切换",false,false,true,true);segment_box(CardTop+2*RowHeight);
+                break;}
             default:{
                 card(CardTop,CardTop+84);app_icon.Draw(target.Get(),{ContentLeft+18,CardTop+20,ContentLeft+62,CardTop+64},true);
                 text(L"LumaShot",{ContentLeft+76,CardTop+18,ContentRight-16,CardTop+42},16,ink,false,true);
@@ -537,9 +560,9 @@ struct Settings {
             if(control==101||control==115||control==126||control==127||control==129||control==130||control==132||control==141||control==144||control==147||control==AutoPropertiesToggle||control==CardPreviewToggle){const bool checked=control==CardPreviewToggle?draft.clipboard_card_preview:control==AutoPropertiesToggle?draft.toolbar.auto_properties:control==147?draft.clothesline_enabled:control==144?draft.ocr_remove_whitespace:control==141?draft.translate_auto_show:control==132?draft.clipboard_strip_visible:control==130?draft.update_auto_check:control==127?draft.start_with_windows:control==129?draft.clipboard_persist:control==101?draft.include_cursor:control==126?draft.clipboard_enabled:draft.paste_as_file;if(disabled)brush->SetOpacity(.4f);color(checked?accent:border);target->FillRoundedRectangle(D2D1::RoundedRect({3,4,w-3,h-4},11,11),brush.Get());color(0xffffff);target->FillEllipse(D2D1::Ellipse({checked?w-15:15,h/2},8,8),brush.Get());brush->SetOpacity(1);}
             else if(IsShortcutControl(control)){box(r,dark?0x1d2430:0xffffff,error?0xe45b66:recording||focus?accent:border);if(recording&&control==shortcut_id)text(Mods()?ShortcutLabel(Mods(),0)+L" + …":L"请按下快捷键（F1–F11 可单独使用）…",{15,0,w-14,h},16,ink);
                 else {const auto current=AllShortcuts(draft)[control==148?7:control==143?6:control==142?5:control==133?4:control==128?3:control==119?1:control==120?2:0];const auto label=current.key?ShortcutLabel(current.modifiers,current.key):L"未设置";float x=13;size_t begin=0;
-                    while(begin<label.size()){const auto end=label.find(L" + ",begin);const auto part=label.substr(begin,end==std::wstring::npos?end:end-begin);const float width=std::min(105.f,std::max(34.f,18+9.f*static_cast<float>(part.size())));
-                        box({x,9,x+width,h-9},dark?0x303b4b:0xf3f6fa,border);text(part,{x+4,9,x+width-4,h-9},14,ink,true);x+=width;
-                        if(end==std::wstring::npos)break;text(L"+",{x,9,x+23,h-9},13,muted,true);x+=23;begin=end+3;
+                    while(begin<label.size()){const auto end=label.find(L" + ",begin);const auto part=label.substr(begin,end==std::wstring::npos?end:end-begin);const float width=ShortcutChipWidth(part);
+                        box({x,ShortcutChipInset,x+width,h-ShortcutChipInset},dark?0x303b4b:0xf3f6fa,border);text(part,{x+4,ShortcutChipInset,x+width-4,h-ShortcutChipInset},ShortcutChipFont,ink,true);x+=width;
+                        if(end==std::wstring::npos)break;text(L"+",{x,ShortcutChipInset,x+23,h-ShortcutChipInset},13,muted,true);x+=23;begin=end+3;
                     }
                 }}
             else if(IsChip(control)){
@@ -593,8 +616,10 @@ struct Settings {
                 if(focus&&!selected){color(accent);target->DrawRoundedRectangle(D2D1::RoundedRect(r,8,8),brush.Get());}
                 wchar_t label[32]{};GetDlgItemTextW(window,control,label,32);text(label,{0,68,w,h},12.5f,selected?accent_ink:muted,true,selected);
             }
-            else if((control>=116&&control<=118)||(control>=LabelSegFirst&&control<LabelSegFirst+3)||(control>=LimitSegFirst&&control<LimitSegFirst+4)||control==StyleSegFirst||control==StyleSegFirst+1||control==PropertyStyleSegFirst||control==PropertyStyleSegFirst+1){
+            else if((control>=116&&control<=118)||(control>=LabelSegFirst&&control<LabelSegFirst+3)||(control>=LimitSegFirst&&control<LimitSegFirst+4)||control==StyleSegFirst||control==StyleSegFirst+1||control==PropertyStyleSegFirst||control==PropertyStyleSegFirst+1||(control>=RecordingEncoderSegFirst&&control<RecordingFpsSegFirst)||(control>=RecordingFpsSegFirst&&control<=RecordingFpsSegFirst+6)){
+                const bool recording_default=control>=RecordingEncoderSegFirst;
                 const bool selected=control<=118?draft.paste_file_format==control-116:control<LabelSegFirst+3?static_cast<int>(draft.toolbar.labels)==control-LabelSegFirst:
+                    recording_default?(control<RecordingQualitySegFirst?draft.recording_encoder==control-RecordingEncoderSegFirst:control<RecordingFpsSegFirst?draft.recording_quality==control-RecordingQualitySegFirst:draft.recording_fps==RecordingFpsChoices[static_cast<size_t>(control-RecordingFpsSegFirst)]):
                     control>=PropertyStyleSegFirst?static_cast<int>(draft.toolbar.property_style)==control-PropertyStyleSegFirst:
                     control<LimitSegFirst+4?draft.clipboard_max_entries==ClipboardLimitChoices[static_cast<size_t>(control-LimitSegFirst)]:draft.clipboard_classic_strip==(control==StyleSegFirst+1);
                 if(selected){color(dark?selected_fill:0xe2efff,disabled?.5f:1.f);target->FillRoundedRectangle(D2D1::RoundedRect(r,6,6),brush.Get());}
@@ -756,6 +781,9 @@ struct Settings {
             else if(id>=LabelSegFirst&&id<LabelSegFirst+3)p->draft.toolbar.labels=static_cast<ToolbarLabels>(id-LabelSegFirst);
             else if(id==AutoPropertiesToggle)p->draft.toolbar.auto_properties=!p->draft.toolbar.auto_properties;
             else if(id==PropertyStyleSegFirst||id==PropertyStyleSegFirst+1)p->draft.toolbar.property_style=static_cast<PropertyBarStyle>(id-PropertyStyleSegFirst);
+            else if(id>=RecordingEncoderSegFirst&&id<RecordingEncoderSegFirst+2)p->draft.recording_encoder=id-RecordingEncoderSegFirst;
+            else if(id>=RecordingQualitySegFirst&&id<RecordingQualitySegFirst+3)p->draft.recording_quality=id-RecordingQualitySegFirst;
+            else if(id>=RecordingFpsSegFirst&&id<=RecordingFpsSegFirst+6)p->draft.recording_fps=RecordingFpsChoices[static_cast<size_t>(id-RecordingFpsSegFirst)];
             else if(id==113){if(!p->reset_armed)p->reset_armed=true;else{p->reset_armed=false;ResetSettingsPage(p->draft,p->page);if(p->page==2)p->ocr_hint.clear();p->Layout();}}
             else if(id>=LimitSegFirst&&id<LimitSegFirst+4)p->draft.clipboard_max_entries=ClipboardLimitChoices[static_cast<size_t>(id-LimitSegFirst)];
             else if((id==StyleSegFirst||id==StyleSegFirst+1)&&p->draft.clipboard_enabled&&p->draft.clipboard_strip_visible)p->draft.clipboard_classic_strip=id==StyleSegFirst+1;
@@ -784,6 +812,7 @@ void ResetSettingsPage(Preferences& p,int page){
         p.clipboard_max_entries=d.clipboard_max_entries;p.clipboard_classic_strip=d.clipboard_classic_strip;p.clipboard_card_preview=d.clipboard_card_preview;break;
     case 5:p.pin_style=d.pin_style;p.clothesline_enabled=d.clothesline_enabled;break;
     case 6:p.theme=d.theme;break;
+    case 7:p.recording_encoder=d.recording_encoder;p.recording_quality=d.recording_quality;p.recording_fps=d.recording_fps;break;
     default:break;
     }
 }

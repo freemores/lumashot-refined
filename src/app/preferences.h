@@ -9,6 +9,9 @@
 namespace lumashot {
 inline constexpr int ClipboardLimitChoices[]{20,50,100,200};
 constexpr bool ValidClipboardLimit(int value){for(int choice:ClipboardLimitChoices)if(value==choice)return true;return false;}
+// Recording page: 0 follows the display refresh rate; the rest mirror the panel's frame-rate menu.
+inline constexpr int RecordingFpsChoices[]{0,10,15,20,25,30,60};
+constexpr bool ValidRecordingFps(int value){for(int choice:RecordingFpsChoices)if(value==choice)return true;return false;}
 struct Preferences {
     ToolProperties tools=[] {ToolProperties value;value.width=2;return value;}();
     bool include_cursor{true};
@@ -33,6 +36,13 @@ struct Preferences {
     bool translate_auto_show{true};
     // Top-edge clothesline (drag a pin to the screen top or press H). Off returns hung pins home.
     bool clothesline_enabled{true};
+    // Recording page: initial values for a new recording panel (they remain changeable there).
+    // 0 hardware encoding (low usage); 1 compatibility encoding on the CPU. Default keeps hardware.
+    int recording_encoder{};
+    // 0 small size, 1 balanced, 2 high quality. High quality saves the untouched H.264 capture.
+    int recording_quality{1};
+    // One of RecordingFpsChoices; 0 follows the display refresh rate.
+    int recording_fps{};
     // Last section shown in the settings window (0 shortcuts … 5 general).
     int settings_page{};
     bool hotkeys_disabled{false};

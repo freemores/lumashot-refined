@@ -82,11 +82,25 @@ Preferences Preferences::LoadFrom(const std::filesystem::path& path) {
     if(const int style=static_cast<int>(GetPrivateProfileIntW(L"General",L"ClipboardStripStyle",-1,path.c_str()));style>=0)value.clipboard_classic_strip=style==1;
     else value.clipboard_classic_strip=clipboard::LoadStripStyle(path.parent_path()/L"clipboard-layout.ini")==clipboard::StripStyle::Classic;
     value.clipboard_card_preview=GetPrivateProfileIntW(L"General",L"ClipboardCardPreview",1,path.c_str())!=0;
-    value.translate_auto_show=GetPrivateProfileIntW(L"General",L"TranslateAutoShow",1,path.c_str())!=0;
-    value.clothesline_enabled=GetPrivateProfileIntW(L"General",L"ClotheslineEnabled",1,path.c_str())!=0;
-    value.ocr_remove_whitespace=GetPrivateProfileIntW(L"General",L"OcrRemoveWhitespace",0,path.c_str())!=0;
-    // SettingsTab indexes the eight-page dialog; older builds wrote SettingsPage for the six-page one.
-    if(const int tab=static_cast<int>(GetPrivateProfileIntW(L"General",L"SettingsTab",-1,path.c_str()));tab>=0)value.settings_page=std::clamp(tab,0,7);
+value.translate_auto_show=GetPrivateProfileIntW(L"General",L"TranslateAutoShow",1,path.c_str())!=0;
+value.clothesline_enabled=GetPrivateProfileIntW(L"General",L"ClotheslineEnabled",1,path.c_str())!=0;
+const int recording_encoder=static_cast<int>(GetPrivateProfileIntW(L"General",L"RecordingEncoder",0,path.c_str()));
+value.recording_encoder=recording_encoder>=0&&recording_encoder<=1?recording_encoder:0;
+const int recording_quality=static_cast<int>(GetPrivateProfileIntW(L"General",L"RecordingQuality",1,path.c_str()));
+value.recording_quality=recording_quality>=0&&recording_quality<=2?recording_quality:1;
+value.recording_fps=static_cast<int>(GetPrivateProfileIntW(L"General",L"RecordingFps",0,path.c_str()));
+if(!ValidRecordingFps(value.recording_fps))value.recording_fps=0;
+value.ocr_remove_whitespace=GetPrivateProfileIntW(L"General",L"OcrRemoveWhitespace",0,path.c_str())!=0;
+// SettingsTab indexes the nine-page dialog; older builds wrote SettingsPage for the six-page one.
+if(const int tab=static_cast<int>(GetPrivateProfileIntW(L"General",L"SettingsTab",-1,path.c_str()));tab>=0){
+    value.settings_page=std::clamp(tab,0,8);
+    // Before the 录屏 page existed tab 7 was 关于. Old files keep opening 关于 until this build saves settings
+    // (every save writes the three recording keys); after that tab 7 means 录屏.
+    if(value.settings_page==7){
+        auto recorded=[&](LPCWSTR key){wchar_t buffer[2]{};return GetPrivateProfileStringW(L"General",key,L"",buffer,2,path.c_str())!=0;};
+        if(!recorded(L"RecordingEncoder")&&!recorded(L"RecordingQuality")&&!recorded(L"RecordingFps"))value.settings_page=8;
+    }
+}
     else if(const int legacy=static_cast<int>(GetPrivateProfileIntW(L"General",L"SettingsPage",-1,path.c_str()));legacy>=0){constexpr int moved[]{1,2,4,2,6,0};value.settings_page=moved[std::clamp(legacy,0,5)];}
     value.hotkeys_disabled=GetPrivateProfileIntW(L"General",L"HotkeysDisabled",0,path.c_str())!=0;
     value.disable_hotkeys_in_game=GetPrivateProfileIntW(L"General",L"DisableHotkeysInGame",0,path.c_str())!=0;
@@ -162,7 +176,10 @@ void Preferences::SaveTo(const std::filesystem::path& destination) const {
     write(L"ClipboardCardPreview",clipboard_card_preview?L"1":L"0");
     write(L"TranslateAutoShow",translate_auto_show?L"1":L"0");
     write(L"ClotheslineEnabled",clothesline_enabled?L"1":L"0");
-    write(L"SettingsTab",std::to_wstring(std::clamp(settings_page,0,7)));
+    write(L"RecordingEncoder",std::to_wstring(std::clamp(recording_encoder,0,1)));
+    write(L"RecordingQuality",std::to_wstring(std::clamp(recording_quality,0,2)));
+    write(L"RecordingFps",std::to_wstring(ValidRecordingFps(recording_fps)?recording_fps:0));
+    write(L"SettingsTab",std::to_wstring(std::clamp(settings_page,0,8)));
     write(L"HotkeysDisabled",hotkeys_disabled?L"1":L"0");
     write(L"DisableHotkeysInGame",disable_hotkeys_in_game?L"1":L"0");
     write(L"PasteAsFile",paste_as_file?L"1":L"0");

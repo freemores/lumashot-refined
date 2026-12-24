@@ -38,7 +38,7 @@ add_library(lumashot_recording STATIC src/recording/core.cpp src/recording/encod
 target_include_directories(lumashot_recording PUBLIC src)
 target_link_libraries(lumashot_recording PUBLIC d3d11 dxgi mfplat mfreadwrite mfuuid evr windowsapp windowscodecs ole32 propsys bcrypt avrt)
 add_executable(lumashot_recording_worker WIN32 src/recording/worker.cpp src/recording/panel.cpp src/ui/acrylic.cpp src/ui/controls.cpp src/ui/dropdown_window.cpp src/ui/text_renderer.cpp)
-target_link_libraries(lumashot_recording_worker PRIVATE lumashot_recording lumashot_capture lumatext_binary d2d1 dwrite mfplay comctl32 comdlg32 shell32)
+target_link_libraries(lumashot_recording_worker PRIVATE lumashot_recording lumashot_capture lumatext_binary d2d1 dwrite mfplay comctl32 comdlg32 shell32 dwmapi)
 add_library(lumashot_capture STATIC src/capture/frame.cpp src/capture/cursor.cpp
     src/capture/desktop.cpp src/capture/stitcher.cpp src/export/png.cpp)
 target_include_directories(lumashot_capture PUBLIC src)

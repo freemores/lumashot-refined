@@ -1,4 +1,4 @@
-﻿param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$PackageName = 'LumaShot-ocr')
+param([ValidatePattern('^[A-Za-z0-9_-]+$')][string]$PackageName = 'LumaShot-ocr')
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $output = Join-Path $root "dist/$PackageName"
@@ -75,6 +75,7 @@ Copy-Item -LiteralPath (Join-Path $root 'docs/ocr-runtime-size.md') -Destination
 Copy-Item -LiteralPath (Join-Path $root 'docs/tool-properties.md') -Destination (Join-Path $output 'docs')
 Copy-Item -LiteralPath (Join-Path $root 'docs/installer.md') -Destination (Join-Path $output 'docs')
 Copy-Item -LiteralPath (Join-Path $root 'docs/mp4-export-compression.md') -Destination (Join-Path $output 'docs')
+Copy-Item -LiteralPath (Join-Path $root 'docs/recording-defaults.md') -Destination (Join-Path $output 'docs')
 Copy-Item -LiteralPath (Join-Path $root 'docs/hand-arrow.md') -Destination (Join-Path $output 'docs')
 Copy-Item -LiteralPath (Join-Path $root 'docs/hand-arrow-preview.png') -Destination (Join-Path $output 'docs')
 Copy-Item -LiteralPath (Join-Path $root 'docs/hand-arrow-fit-preview.png') -Destination (Join-Path $output 'docs')

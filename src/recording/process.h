@@ -11,13 +11,17 @@ public:
     ~RecordingProcess(){if(job_)CloseHandle(job_);if(process_)CloseHandle(process_);}
     bool Active()const{return process_&&WaitForSingleObject(process_,0)==WAIT_TIMEOUT;}
     void Show()const{if(!Active())return;const DWORD pid=GetProcessId(process_);AllowSetForegroundWindow(pid);EnumWindows([](HWND w,LPARAM data)->BOOL{DWORD owner{};GetWindowThreadProcessId(w,&owner);if(owner==static_cast<DWORD>(data)&&IsWindowVisible(w)&&!GetWindow(w,GW_OWNER)){ShowWindow(w,SW_SHOW);SetForegroundWindow(w);return FALSE;}return TRUE;},static_cast<LPARAM>(pid));}
-    bool Start(bool gif,bool dark,std::optional<RECT> region={}){
+    // Defaults stay at the built-in panel behaviour; the caller passes the saved recording page values.
+    bool Start(bool gif,bool dark,std::optional<RECT> region={},bool software=false,int quality=1,int fps=0){
         if(Active()){Show();return true;}
         if(process_){CloseHandle(process_);process_=nullptr;}if(job_){CloseHandle(job_);job_=nullptr;}
         wchar_t module[32768]{};GetModuleFileNameW(nullptr,module,32768);
         const auto exe=std::filesystem::path(module).parent_path()/L"lumashot_recording_worker.exe";
         std::wstring command=L"\""+exe.native()+L"\" "+(gif?L"--gif":L"--video")+(dark?L" --dark":L"");
         if(region)command+=recording::RecordingRegionArgument(*region);
+        if(software)command+=L" --software";
+        if(quality!=1)command+=L" --quality="+std::to_wstring(quality);
+        if(fps>0)command+=L" --fps="+std::to_wstring(fps);
         job_=CreateJobObjectW(nullptr,nullptr);if(!job_)return false;
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};limits.BasicLimitInformation.LimitFlags=JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE;
         if(!SetInformationJobObject(job_,JobObjectExtendedLimitInformation,&limits,sizeof(limits)))return false;

@@ -293,7 +293,7 @@ LRESULT CALLBACK Application::MainProc(HWND window,UINT message,WPARAM wp,LPARAM
             if(!AllowLaunch(message,app->hotkeys_suspended_||app->preferences_.hotkeys_disabled))return 0;
             if(SettingsShortcutRecording())return 0;
             if((wp==2||wp==3)&&app->recording_process_.Active()){app->recording_process_.Show();return 0;}
-            if(wp==2||wp==3){if(!app->active_&&!app->pending_&&!app->recording_process_.Start(wp==2,app->preferences_.Dark()))app->Notice(L"无法启动录制，请检查录制组件是否完整。");return 0;}
+        if(wp==2||wp==3){if(!app->active_&&!app->pending_&&!app->recording_process_.Start(wp==2,app->preferences_.Dark(),{},app->preferences_.recording_encoder!=0,app->preferences_.recording_quality,app->preferences_.recording_fps))app->Notice(L"无法启动录制，请检查录制组件是否完整。");return 0;}
             if(wp==4){if(!app->ocr_available_){app->Notice(L"截图翻译需要文字识别组件。");return 0;}if(!app->active_&&!app->pending_){app->translate_request_=true;app->Start();app->translate_request_=false;}return 0;}
             if(wp==5||wp==6){
                 if(wp==5&&!app->ocr_available_){app->Notice(L"快捷识别需要文字识别组件。");return 0;}
@@ -1182,7 +1182,7 @@ void Application::Command(int id) {
         if(!IntersectRect(&region,&requested,&frame_->bounds)||!recording::ValidRecordingRegion(region))return;
         CommitText();if(state_.picker.open)ClosePicker(true);state_.property_drag=-1;ReleaseCapture();state_.dropdown.Close();
         // Launch before releasing the screenshot. Existing workers are only raised.
-        if(recording_process_.Start(false,preferences_.Dark(),region))Cancel(false);
+        if(recording_process_.Start(false,preferences_.Dark(),region,preferences_.recording_encoder!=0,preferences_.recording_quality,preferences_.recording_fps))Cancel(false);
         else {ui::ShowThemedMessage(Owner(),preferences_.Dark(),L"无法打开录制",L"无法打开录制窗口。截图仍保留，请重试或检查安装文件。");Invalidate();}
         return;
     }

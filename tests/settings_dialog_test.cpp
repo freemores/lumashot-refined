@@ -161,8 +161,35 @@ void CALLBACK Drive(HWND,UINT,UINT_PTR timer,DWORD){
          SendMessageW(w,WM_COMMAND,113,0);SendMessageW(w,WM_COMMAND,LimitSegFirst+1,0);Expect(!s.reset_armed&&s.draft.clipboard_max_entries==50,"any other click cancels the pending reset");
          s.draft.theme=2;ResetPage(s,4);
          Expect(s.draft.clipboard_max_entries==100&&!s.draft.clipboard_classic_strip&&s.draft.clipboard_card_preview&&!s.draft.clipboard_enabled&&s.draft.theme==2,"restore page defaults resets only the clipboard page");
-         s.draft.theme=0;SendMessageW(w,WM_COMMAND,NavIds[7],0);Expect(shown(HomepageButton)&&shown(NoticesButton)&&shown(131)&&!shown(113),"about page shows the links and hides the page reset");
-         SendMessageW(w,WM_COMMAND,NavIds[4],0);Expect(shown(113),"page reset returns on other pages");}
+         s.draft.theme=0;SendMessageW(w,WM_COMMAND,NavIds[PageCount-1],0);Expect(shown(HomepageButton)&&shown(NoticesButton)&&shown(131)&&!shown(113),"about page shows the links and hides the page reset");
+         SendMessageW(w,WM_COMMAND,NavIds[4],0);Expect(shown(113),"page reset returns on other pages");
+         SendMessageW(w,WM_COMMAND,NavIds[7],0);
+         Expect(s.page==7&&shown(RecordingEncoderSegFirst)&&shown(RecordingEncoderSegFirst+1)&&shown(RecordingQualitySegFirst+2)&&shown(RecordingFpsSegFirst)&&shown(RecordingFpsSegFirst+6)&&!shown(HomepageButton)&&shown(113),"recording page shows encoder, quality and frame rate defaults only");
+         Expect(s.draft.recording_encoder==0&&s.draft.recording_quality==1&&s.draft.recording_fps==0,"recording defaults keep hardware encoding, balanced quality and automatic frame rate");
+         SendMessageW(w,WM_COMMAND,RecordingEncoderSegFirst+1,0);Expect(s.draft.recording_encoder==1,"compatibility encoder updates draft");
+         SendMessageW(w,WM_COMMAND,RecordingQualitySegFirst+2,0);Expect(s.draft.recording_quality==2,"high quality updates draft");
+         SendMessageW(w,WM_COMMAND,RecordingFpsSegFirst+6,0);Expect(s.draft.recording_fps==60,"frame rate segment updates draft");
+         SendMessageW(w,WM_COMMAND,RecordingFpsSegFirst,0);Expect(s.draft.recording_fps==0,"automatic frame rate segment updates draft");
+         SendMessageW(w,WM_COMMAND,RecordingFpsSegFirst+6,0);
+         Snapshot(s,L"settings-recording-custom.png",1);
+         Snapshot(s,L"settings-recording-custom-200.png",2.f);
+         SendMessageW(w,WM_COMMAND,NavIds[1],0);
+         Expect(s.page==1&&ShortcutChipWidth(L"未设置")>=60&&ShortcutChipInset*2+24<=36,"shortcut keycaps leave room for full-height 未设置 glyphs");
+         {const auto saved=s.draft;s.draft.gif_key=s.draft.video_key=s.draft.clipboard_key=s.draft.translate_key=s.draft.selection_key=s.draft.ocr_key=s.draft.pin_key=0;
+          Snapshot(s,L"settings-shortcuts-unset-200.png",2.f);SendMessageW(w,WM_COMMAND,112,0);Snapshot(s,L"settings-shortcuts-unset-dark-200.png",2.f);s.draft=saved;}
+         SendMessageW(w,WM_COMMAND,NavIds[7],0);
+         {RECT last{};GetWindowRect(GetDlgItem(w,RecordingFpsSegFirst+6),&last);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&last),2);
+          Expect(last.bottom<int(FooterTop*s.scale),"recording defaults fit above the footer");
+          RECT first{};GetWindowRect(GetDlgItem(w,RecordingEncoderSegFirst),&first);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&first),2);
+          Expect(first.left>=int(ContentLeft*s.scale)&&last.right<=int(ContentRight*s.scale)+1,"recording default controls stay inside the content area");
+          RECT e2{},q0{},q2{},f0{};
+          GetWindowRect(GetDlgItem(w,RecordingEncoderSegFirst+1),&e2);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&e2),2);
+          GetWindowRect(GetDlgItem(w,RecordingQualitySegFirst),&q0);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&q0),2);
+          GetWindowRect(GetDlgItem(w,RecordingQualitySegFirst+2),&q2);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&q2),2);
+          GetWindowRect(GetDlgItem(w,RecordingFpsSegFirst),&f0);MapWindowPoints(nullptr,w,reinterpret_cast<POINT*>(&f0),2);
+          Expect(std::abs(e2.right-last.right)<=1&&std::abs(q2.right-last.right)<=1&&std::abs(first.left-q0.left)<=1&&std::abs(first.left-f0.left)<=1,"recording segment groups share the same content width and insets");
+          Expect(first.top>=int((CardTop+11)*s.scale)&&first.bottom<=int((CardTop+47)*s.scale)&&f0.top>=int((CardTop+2*RowHeight+11)*s.scale)&&f0.bottom<=int((CardTop+2*RowHeight+47)*s.scale),"recording segment buttons stay inside their row boxes without overflow");}
+         ResetPage(s,7);Expect(s.draft.recording_encoder==0&&s.draft.recording_quality==1&&s.draft.recording_fps==0,"restore page defaults resets recording defaults");}
         Expect(s.draft.pin_style==DefaultPinStyle,"sticker default is simple border and shadow");
         for(int id=121;id<=125;++id){SendMessageW(w,WM_COMMAND,id,0);Expect(static_cast<int>(s.draft.pin_style)==id-121,"each sticker choice updates draft");}
         SendMessageW(w,WM_COMMAND,124,0);
@@ -327,16 +354,24 @@ int main(){
     {Preferences page;page.settings_page=3;page.translate_auto_show=false;page.SaveTo(path);const auto reread=Preferences::LoadFrom(path);
      Expect(reread.settings_page==3&&!reread.translate_auto_show,"settings page and translated pin switch survive settings reload");
      Preferences decoded_page;Expect(Decode(Encode(page),decoded_page)&&decoded_page.settings_page==3&&!decoded_page.translate_auto_show,"isolated settings IPC carries settings page and translated pin switch");
-     auto bad=Encode(page);bad.settings_page=8;Preferences rejected;Expect(!Decode(bad,rejected),"IPC rejects invalid settings page");std::filesystem::remove(path);}
+     auto bad=Encode(page);bad.settings_page=9;Preferences rejected;Expect(!Decode(bad,rejected),"IPC rejects invalid settings page");std::filesystem::remove(path);}
+    {WritePrivateProfileStringW(L"General",L"SettingsTab",L"7",path.c_str());
+     WritePrivateProfileStringW(L"General",L"RecordingEncoder",nullptr,path.c_str());WritePrivateProfileStringW(L"General",L"RecordingQuality",nullptr,path.c_str());WritePrivateProfileStringW(L"General",L"RecordingFps",nullptr,path.c_str());
+     Expect(Preferences::LoadFrom(path).settings_page==8,"legacy about tab index still opens 关于 before recording defaults exist");
+     Preferences saved; saved.settings_page=7; saved.SaveTo(path);
+     Expect(Preferences::LoadFrom(path).settings_page==7,"saving recording defaults makes tab 7 open the 录屏 page");
+     std::filesystem::remove(path);}
     {Preferences changed;changed.start_with_windows=false;changed.update_auto_check=false;changed.key='Q';changed.clipboard_key='C';changed.include_cursor=false;changed.translate_auto_show=false;
      changed.toolbar.labels=ToolbarLabels::Icons;changed.clipboard_enabled=true;changed.clipboard_max_entries=20;changed.clipboard_classic_strip=true;changed.clipboard_card_preview=false;
      changed.pin_style=PinStyle::Curl;changed.clothesline_enabled=false;changed.theme=2;
+      changed.recording_encoder=1;changed.recording_quality=2;changed.recording_fps=60;
      const Preferences d;bool scoped=true;
-     for(int reset=0;reset<8;++reset){auto x=changed;ResetSettingsPage(x,reset);
+     for(int reset=0;reset<9;++reset){auto x=changed;ResetSettingsPage(x,reset);
       const bool fields[]{(x.start_with_windows==d.start_with_windows)==(reset==0),(x.update_auto_check==d.update_auto_check)==(reset==0),(x.key==d.key)==(reset==1),(x.clipboard_key==d.clipboard_key)==(reset==1),
        (x.include_cursor==d.include_cursor)==(reset==2),(x.translate_auto_show==d.translate_auto_show)==(reset==2),(x.toolbar==d.toolbar)==(reset==3),(x.clipboard_enabled==d.clipboard_enabled)==(reset==4),
        (x.clipboard_max_entries==d.clipboard_max_entries)==(reset==4),(x.clipboard_classic_strip==d.clipboard_classic_strip)==(reset==4),(x.clipboard_card_preview==d.clipboard_card_preview)==(reset==4),
-       (x.pin_style==d.pin_style)==(reset==5),(x.clothesline_enabled==d.clothesline_enabled)==(reset==5),(x.theme==d.theme)==(reset==6)};
+       (x.pin_style==d.pin_style)==(reset==5),(x.clothesline_enabled==d.clothesline_enabled)==(reset==5),(x.theme==d.theme)==(reset==6),
+        (x.recording_encoder==d.recording_encoder)==(reset==7),(x.recording_quality==d.recording_quality)==(reset==7),(x.recording_fps==d.recording_fps)==(reset==7)};
       for(bool field:fields)scoped=scoped&&field;}
      Expect(scoped,"each page reset restores only that page's settings");
      Preferences clip;clip.clipboard_max_entries=200;clip.clipboard_classic_strip=true;clip.clipboard_card_preview=false;Preferences clip_decoded;
@@ -357,6 +392,18 @@ int main(){
      Preferences decoded_off;Expect(Decode(Encode(off),decoded_off)&&!decoded_off.clothesline_enabled,"isolated settings IPC carries the clothesline switch");
      Preferences on;Preferences decoded_on;decoded_on.clothesline_enabled=false;Expect(Decode(Encode(on),decoded_on)&&decoded_on.clothesline_enabled,"isolated settings IPC carries the clothesline switch turned on");
      auto bad=Encode(off);bad.clothesline_enabled=2;Preferences rejected;Expect(!Decode(bad,rejected),"IPC rejects invalid clothesline switch");std::filesystem::remove(path);}
+    {const auto rec_path=std::filesystem::current_path()/L"settings-recording-defaults-test.ini";std::error_code ec;std::filesystem::remove(rec_path,ec);
+     const Preferences defaults;Expect(defaults.recording_encoder==0&&defaults.recording_quality==1&&defaults.recording_fps==0,"recording defaults keep legacy behaviour");
+     Preferences rec;rec.recording_encoder=1;rec.recording_quality=2;rec.recording_fps=60;rec.SaveTo(rec_path);
+     const auto reread=Preferences::LoadFrom(rec_path);Expect(reread.recording_encoder==1&&reread.recording_quality==2&&reread.recording_fps==60,"recording defaults survive settings reload");
+     Preferences rec_decoded;Expect(Decode(Encode(rec),rec_decoded)&&rec_decoded.recording_encoder==1&&rec_decoded.recording_quality==2&&rec_decoded.recording_fps==60,"isolated settings IPC carries recording defaults");
+     WritePrivateProfileStringW(L"General",L"RecordingEncoder",L"9",rec_path.c_str());WritePrivateProfileStringW(L"General",L"RecordingQuality",L"9",rec_path.c_str());WritePrivateProfileStringW(L"General",L"RecordingFps",L"44",rec_path.c_str());
+     const auto invalid_values=Preferences::LoadFrom(rec_path);Expect(invalid_values.recording_encoder==0&&invalid_values.recording_quality==1&&invalid_values.recording_fps==0,"invalid recording defaults fall back to built-ins");
+     auto bad=Encode(rec);bad.recording_fps=44;Preferences rejected;Expect(!Decode(bad,rejected),"IPC rejects an unsupported recording frame rate");
+     bad=Encode(rec);bad.recording_quality=3;Expect(!Decode(bad,rejected),"IPC rejects an unsupported recording quality");
+     bad=Encode(rec);bad.recording_encoder=2;Expect(!Decode(bad,rejected),"IPC rejects an unsupported recording encoder");
+     Preferences about;about.settings_page=8;Preferences about_decoded;Expect(Decode(Encode(about),about_decoded)&&about_decoded.settings_page==8,"IPC carries the about page index");
+     std::filesystem::remove(rec_path);}
     std::filesystem::remove(translation_config);
     CoUninitialize();return failures?1:0;
 }

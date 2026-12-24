@@ -16,12 +16,14 @@
 #include "recording/encoder.h"
 #include <d2d1.h>
 #include <dwrite.h>
+#include <dwmapi.h>
 #include <mfplay.h>
 #include <commdlg.h>
 #include <commctrl.h>
 #include <shellapi.h>
 #include <windowsx.h>
 #include <fstream>
+#include <cstdlib>
 #include <mutex>
 #include <vector>
 #include <optional>
@@ -114,7 +116,18 @@ struct Ui {
             x=std::clamp(int((previous.left+previous.right-sw)/2),int(work.left),std::max(int(work.left),int(work.right)-sw));
             y=std::clamp(int(previous.top),int(work.top),std::max(int(work.top),int(work.bottom)-placementHeight));
         }
-        SetWindowPos(window,HWND_TOPMOST,x,y,sw,sh,SWP_SHOWWINDOW);LayoutVideo();
+        if(!IsWindowVisible(window)&&glassy){
+            // Cloaked staging for DWM-backdrop windows: show at the final rectangle without being
+            // drawn, paint & present the first frame, let DWM process it, then uncloak. This avoids
+            // the DPI change of an off-screen reveal and the one-frame bare-backdrop flash of a
+            // direct show. Layered windows (no system backdrop) already present atomically.
+            const BOOL cloak=TRUE;DwmSetWindowAttribute(window,DWMWA_CLOAK,&cloak,sizeof(cloak));
+            SetWindowPos(window,HWND_TOPMOST,x,y,sw,sh,SWP_NOACTIVATE|SWP_SHOWWINDOW);
+            InvalidateRect(window,nullptr,TRUE);UpdateWindow(window);
+            DwmFlush();
+            const BOOL visible=FALSE;DwmSetWindowAttribute(window,DWMWA_CLOAK,&visible,sizeof(visible));
+        }else SetWindowPos(window,HWND_TOPMOST,x,y,sw,sh,SWP_SHOWWINDOW);
+        LayoutVideo();
     }
     void LayoutVideo(){
         if(!video)return;
@@ -154,7 +167,16 @@ struct Ui {
         ShowWindow(window,SW_HIDE);SetWindowPos(overlay,HWND_TOPMOST,monitor.left,monitor.top,monitor.right-monitor.left,monitor.bottom-monitor.top,SWP_SHOWWINDOW);SetForegroundWindow(overlay);InvalidateRect(overlay,nullptr,TRUE);
     }
     void Chosen(bool keep_notice=false){
-        if(region.right-region.left<8||region.bottom-region.top<8)return;if(!keep_notice)notice.clear();selected=true;picking=false;drag=false;ReleaseCapture();SetWindowLongPtrW(overlay,GWL_EXSTYLE,WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_TRANSPARENT);SetLayeredWindowAttributes(overlay,RGB(1,1,1),255,LWA_COLORKEY|LWA_ALPHA);InvalidateRect(overlay,nullptr,FALSE);Size(760,170);SetForegroundWindow(window);Invalidate();
+        if(region.right-region.left<8||region.bottom-region.top<8)return;if(!keep_notice)notice.clear();selected=true;picking=false;drag=false;ReleaseCapture();
+        if(overlay){
+            // Repaint the overlay with its post-selection pixels while the previous dimming is still
+            // active; the clear color is already the color key, so switching to opaque keying cannot
+            // expose the dark picking frame for a moment.
+            InvalidateRect(overlay,nullptr,FALSE);UpdateWindow(overlay);
+            SetWindowLongPtrW(overlay,GWL_EXSTYLE,WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_TRANSPARENT);
+            SetLayeredWindowAttributes(overlay,RGB(1,1,1),255,LWA_COLORKEY|LWA_ALPHA);
+        }
+        Size(760,170);SetForegroundWindow(window);Invalidate();
     }
     bool InitialRegion(RECT requested){
         const auto chosen=MonitorFromRect(&requested,MONITOR_DEFAULTTONULL);MONITORINFO info{sizeof(info)};
@@ -163,8 +185,13 @@ struct Ui {
         screen=chosen;monitor=info.rcMonitor;region=*clipped;source=0;target=nullptr;
         overlay=CreateWindowExW(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED,L"LumaShot.RecordingSelection",L"",WS_POPUP,monitor.left,monitor.top,monitor.right-monitor.left,monitor.bottom-monitor.top,nullptr,nullptr,GetModuleHandleW(nullptr),this);
         if(!overlay)return false;
-        
-        SetWindowDisplayAffinity(overlay,WDA_EXCLUDEFROMCAPTURE);ShowWindow(overlay,SW_SHOWNOACTIVATE);
+        SetWindowDisplayAffinity(overlay,WDA_EXCLUDEFROMCAPTURE);
+        // Prepare the click-through color-keyed overlay before showing it so it never exposes an
+        // unpainted or dim full-screen frame on the way to the preparation panel.
+        SetWindowLongPtrW(overlay,GWL_EXSTYLE,WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED|WS_EX_TRANSPARENT);
+        SetLayeredWindowAttributes(overlay,RGB(1,1,1),255,LWA_COLORKEY|LWA_ALPHA);
+        InvalidateRect(overlay,nullptr,TRUE);UpdateWindow(overlay);
+        ShowWindow(overlay,SW_SHOWNOACTIVATE);
         if(!EqualRect(&requested,&region))notice=L"跨屏选区已限制到当前显示器，可重新选择区域";
         Chosen(true);return true;
     }
@@ -436,18 +463,28 @@ struct Ui {
     }
 };
 }
-int RunUi(bool gif,bool dark,std::optional<RECT> initial_region={},std::filesystem::path client_directory={}){
+int RunUi(bool gif,bool dark,std::optional<RECT> initial_region={},std::filesystem::path client_directory={},bool software_default=false,int quality_default=1,int fps_default=0){
     if(!client_directory.empty()&&(!client_directory.is_absolute()||!std::filesystem::is_directory(client_directory)||!std::filesystem::is_empty(client_directory)))throw std::invalid_argument("Recording result directory must be absolute, existing and empty");
-    Ui ui;ui.client_directory=std::move(client_directory);ui.gif=gif;ui.dark=dark;ui.fps=gif?15:30;ui.width=gif?960:0;POINT cursor{};GetCursorPos(&cursor);ui.screen=initial_region?MonitorFromRect(&*initial_region,MONITOR_DEFAULTTONEAREST):MonitorFromPoint(cursor,MONITOR_DEFAULTTONEAREST);MONITORINFO monitor{sizeof(monitor)};GetMonitorInfoW(ui.screen,&monitor);ui.monitor=monitor.rcMonitor;ui.video_fps=DisplayFrameRate(ui.screen);ui.fps=gif?15:ui.video_fps;
+    Ui ui;ui.client_directory=std::move(client_directory);ui.gif=gif;ui.dark=dark;ui.software=software_default;ui.quality=std::clamp(quality_default,0,2);ui.fps=gif?15:30;ui.width=gif?960:0;POINT cursor{};GetCursorPos(&cursor);ui.screen=initial_region?MonitorFromRect(&*initial_region,MONITOR_DEFAULTTONEAREST):MonitorFromPoint(cursor,MONITOR_DEFAULTTONEAREST);MONITORINFO monitor{sizeof(monitor)};GetMonitorInfoW(ui.screen,&monitor);ui.monitor=monitor.rcMonitor;ui.video_fps=fps_default>0?fps_default:DisplayFrameRate(ui.screen);ui.fps=gif?15:ui.video_fps;
     wchar_t temp[32768]{};GetTempPathW(32768,temp);GUID id{};CoCreateGuid(&id);wchar_t guid[40]{};StringFromGUID2(id,guid,40);ui.folder=ui.client_directory.empty()?std::filesystem::path(temp)/L"LumaShot-Recording"/guid:ui.client_directory/L"work";if(ui.client_directory.empty())CleanupOrphanRecordingFolders(ui.folder.parent_path());std::filesystem::create_directories(ui.folder);
     // Declared after ui so it is released before ~Ui removes the folder.
     RecordingLease lease(ui.client_directory.empty()?ui.folder:std::filesystem::path{});ui.temporary=ui.folder/L"capture.mp4";
     WNDCLASSW wc{};wc.hInstance=GetModuleHandleW(nullptr);wc.lpfnWndProc=Ui::Proc;wc.hCursor=LoadCursorW(nullptr,IDC_ARROW);wc.lpszClassName=L"LumaShot.Recording";RegisterClassW(&wc);wc.lpfnWndProc=Ui::Selection;wc.lpszClassName=L"LumaShot.RecordingSelection";wc.hCursor=LoadCursorW(nullptr,IDC_CROSS);RegisterClassW(&wc);wc.lpfnWndProc=Ui::Video;wc.lpszClassName=L"LumaShot.RecordingVideo";wc.hbrBackground=static_cast<HBRUSH>(GetStockObject(BLACK_BRUSH));RegisterClassW(&wc);
     // Glass: DWM transient acrylic on a non-layered frame window (as the menus); layered opaque fallback otherwise.
-    ui.glassy=TransparencyEffectsOn();ui.window=CreateWindowExW(ui.glassy?(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOREDIRECTIONBITMAP):(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED),L"LumaShot.Recording",L"LumaShot 录制",ui.glassy?(WS_POPUP|WS_CLIPCHILDREN|WS_THICKFRAME):(WS_POPUP|WS_CLIPCHILDREN),monitor.rcWork.left+30,monitor.rcWork.top+30,760,170,nullptr,nullptr,GetModuleHandleW(nullptr),&ui);if(!ui.window)return 1;
+    // Park the never-shown window off-screen: presenting its first frame while hidden can briefly
+    // expose the bare backdrop at the creation rectangle before the final reveal.
+    ui.glassy=TransparencyEffectsOn();ui.window=CreateWindowExW(ui.glassy?(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_NOREDIRECTIONBITMAP):(WS_EX_TOPMOST|WS_EX_TOOLWINDOW|WS_EX_LAYERED),L"LumaShot.Recording",L"LumaShot 录制",ui.glassy?(WS_POPUP|WS_CLIPCHILDREN|WS_THICKFRAME):(WS_POPUP|WS_CLIPCHILDREN),monitor.rcWork.left-32000,monitor.rcWork.top-32000,760,170,nullptr,nullptr,GetModuleHandleW(nullptr),&ui);if(!ui.window)return 1;
     if(ui.glassy)ui.acrylic=ApplyPopupBackdrop(ui.window,dark);else{ConfigureBorderlessWindow(ui.window);ui.acrylic=SetSettingsAcrylic(ui.window,dark);}ui.scale=GetDpiForWindow(ui.window)/96.f;SetWindowDisplayAffinity(ui.window,WDA_NONE);
-    ui.video=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"LumaShot.RecordingVideo",L"",WS_POPUP,0,0,1,1,ui.window,nullptr,GetModuleHandleW(nullptr),nullptr);ui.Size(760,170);ui.LayoutVideo();SetForegroundWindow(ui.window);if(ui.glassy)SendMessageW(ui.window,WM_NCACTIVATE,TRUE,0);
-    if(initial_region&&!ui.InitialRegion(*initial_region)){ui.notice=L"截图选区不可用，请重新选择录制区域";ui.Size(0,0);ui.Invalidate();}
+    ui.video=CreateWindowExW(WS_EX_TOOLWINDOW|WS_EX_NOACTIVATE,L"LumaShot.RecordingVideo",L"",WS_POPUP,0,0,1,1,ui.window,nullptr,GetModuleHandleW(nullptr),nullptr);
+    if(initial_region){
+        // With a region supplied the panel is positioned by InitialRegion→Chosen→Size. Do not
+        // reveal it at the default bottom-center spot first: that was a visible one-frame flash.
+        if(!ui.InitialRegion(*initial_region)){ui.notice=L"截图选区不可用，请重新选择录制区域";ui.Size(0,0);ui.Invalidate();SetForegroundWindow(ui.window);}
+        if(ui.glassy)SendMessageW(ui.window,WM_NCACTIVATE,TRUE,0);
+    }else{
+        ui.Size(760,170);ui.LayoutVideo();SetForegroundWindow(ui.window);
+        if(ui.glassy)SendMessageW(ui.window,WM_NCACTIVATE,TRUE,0);
+    }
     MSG msg{};while(GetMessageW(&msg,nullptr,0,0)>0){TranslateMessage(&msg);DispatchMessageW(&msg);}return ui.client_directory.empty()?0:ui.client_exit;
 }
 }
@@ -457,15 +494,16 @@ int WINAPI wWinMain(HINSTANCE,HINSTANCE,PWSTR,int){
     try{
         int count{};LPWSTR* raw=CommandLineToArgvW(GetCommandLineW(),&count);if(!raw)throw std::runtime_error("Read recording arguments");
         std::vector<std::wstring> args;for(int i=1;i<count;++i)args.emplace_back(raw[i]);LocalFree(raw);
-        bool gif=false;std::optional<RECT> region;std::filesystem::path client_directory;
+        bool gif=false,software=false;int quality=1,fps=0;std::optional<RECT> region;std::filesystem::path client_directory;
         for(size_t i=0;i<args.size();++i){const auto& arg=args[i];if(arg==L"--result-dir"){client_mode=true;if(++i>=args.size())throw std::invalid_argument("Missing recording result directory");client_directory=args[i];if(client_directory.empty())throw std::invalid_argument("Empty recording result directory");}else if(arg==L"--gif")gif=true;else if(arg==L"--video")gif=false;else if(arg==L"--dark")dark=true;
+            else if(arg==L"--software")software=true;
+            else if(arg.starts_with(L"--quality=")){const int value=_wtoi(arg.c_str()+10);if(value>=0&&value<=2)quality=value;}
+            else if(arg.starts_with(L"--fps=")){const int value=_wtoi(arg.c_str()+6);if(value>=1&&value<=60)fps=value;}
             else if(arg.starts_with(L"--region=")){region=lumashot::recording::ParseRecordingRegion(std::wstring_view(arg).substr(9));if(!region)throw std::invalid_argument("Invalid recording region argument");}}
-        code=lumashot::recording::RunUi(gif,dark,region,client_directory);
+        code=lumashot::recording::RunUi(gif,dark,region,client_directory,software,quality,fps);
     }catch(const std::exception& e){(void)e;if(!client_mode)lumashot::ui::ShowThemedMessage(nullptr,dark,L"无法打开录制",L"录制窗口启动失败，请检查安装文件后重试。");code=1;}CoUninitialize();return code;
 }
 
 #endif
-
-
 
 
