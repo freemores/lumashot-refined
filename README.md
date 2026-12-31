@@ -1,12 +1,12 @@
 # LumaShot Refined（非官方增强版）— 基于 LumaShot v0.4.1
 
-> ## ⚠️ 非原创项目 · 上游 Fork 说明
+> ## ⚠️ 非原创项目 · 上游来源说明
 >
-> - **本项目不是原创项目，而是 [jimmgreen/LumaShot](https://github.com/jimmgreen/LumaShot) 的非官方 Fork（修改版）**，与原作者无关，也不代表原作者发布或认可。
+> - **本项目不是原创项目，而是 [jimmgreen/LumaShot](https://github.com/jimmgreen/LumaShot) 的非官方修改版（衍生版），基于上游 v0.4.1 修改**；在 GitHub 上以独立公开仓库发布（不是 GitHub 的 fork 关系），与原作者无关，也不代表原作者发布或认可。
 > - 上游项目：**jimmgreen/LumaShot**（Windows 截图 / 标注 / 离线 OCR / 剪贴板 / GIF 与屏幕录制工具）
 > - 基线版本：**v0.4.1**，上游提交 [`ee4e309`](https://github.com/jimmgreen/LumaShot/commit/ee4e309)（2026-10-20）
 > - 许可证：上游采用 **MIT License**（Copyright (c) 2026 LumaShot contributors），本项目继续遵循 MIT；原 `LICENSE`、第三方许可证与上游文档均已保留。
-> - 本仓库维护者：[@MoreFreeX](https://github.com/MoreFreeX)。本仓库**同时公开完整源码与可执行安装包**，安装包见本仓库 [Releases](https://github.com/MoreFreeX/lumashot-refined/releases)。
+> - 本仓库维护者：[@freemores](https://github.com/freemores)。本仓库**同时公开完整源码与可执行安装包**，安装包见本仓库 [Releases](https://github.com/freemores/lumashot-refined/releases)。
 > - 原始的界面、图标、文本与绝大部分功能均来自上游；本仓库的贡献仅限于下面列出的改动。原项目的功能设计、实现与文档归功于上游作者与贡献者。
 
 **轻巧、原生的 Windows 截图工具：** 截图标注、长截图、置顶贴图、离线 OCR、GIF 与屏幕录制，一个托盘程序全部搞定。
@@ -85,9 +85,9 @@
 
 ## 下载、安装与升级
 
-在 [本仓库 Releases](https://github.com/MoreFreeX/lumashot-refined/releases) 下载
+在 [本仓库 Releases](https://github.com/freemores/lumashot-refined/releases) 下载
 `LumaShot-Setup.exe`，支持 Windows 10/11 x64，无需管理员权限。
-当前发布版本为 **v0.4.1-refined.1**（程序界面显示基于上游 0.4.1），仍属于开发预览阶段。以下升级与许可说明沿用上游；本仓库发布方式见上方 Fork 说明与文末「已知说明」。
+当前发布版本为 **v0.4.1-refined.1**（程序界面显示基于上游 0.4.1），仍属于开发预览阶段。以下升级与许可说明沿用上游；本仓库发布方式见上方来源说明与文末「已知说明」。
 
 > 注意：下列「应用内更新」的服务器、签名校验与上游 Release 资产（`LumaShot-ffmpeg-source.zip` 等）均属于上游 `jimmgreen/LumaShot`。本仓库 Release 只提供本修改版的安装包与 `SHA256SUMS.txt`，没有独立的应用内更新通道；应用内更新一旦接受上游新版，会覆盖本仓库的修改（详见文末「已知说明」）。
 
